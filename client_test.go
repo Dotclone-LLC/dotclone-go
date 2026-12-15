@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,11 +25,16 @@ type seen struct {
 
 func fakeAPI(t *testing.T, handler func(w http.ResponseWriter, r *http.Request, s seen)) (*httptest.Server, *[]seen) {
 	t.Helper()
-	var log []seen
+	var (
+		mu  sync.Mutex
+		log []seen
+	)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		s := seen{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization"), r.Header.Get("User-Agent"), r.Header.Get("Content-Type"), body}
+		mu.Lock()
 		log = append(log, s)
+		mu.Unlock()
 		handler(w, r, s)
 	}))
 	t.Cleanup(srv.Close)
